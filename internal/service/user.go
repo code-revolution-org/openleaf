@@ -2,15 +2,14 @@
 package service
 
 import (
+	"crypto/rand"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"strings"
 	"unicode/utf8"
 
 	"golang.org/x/crypto/argon2"
-
-	"crypto/rand"
-	"encoding/base64"
 )
 
 // argon2id 参数：time=1, memory=64MB, threads=4, key=32B, salt=16B

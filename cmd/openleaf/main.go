@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"log"
 	"net/http"
 	"os"
@@ -13,6 +14,19 @@ import (
 
 func main() {
 	ctx := context.Background()
+	args := os.Args[1:]
+
+	// help 无需开库，提前处理 / handle help before opening the db
+	if len(args) > 0 && cli.IsHelp(args[0]) {
+		fmt.Println(cli.Usage())
+		return
+	}
+
+	// 用法错误在开库前拦截 / reject usage errors before opening the db
+	if !cli.ValidArgs(args) {
+		cli.PrintUsageError(args)
+		os.Exit(2)
+	}
 
 	db, err := repo.Open(ctx)
 	if err != nil {
@@ -21,8 +35,11 @@ func main() {
 	defer func() { _ = db.Close() }()
 
 	// 子命令走 CLI，如 openleaf admin create / subcommands go to the CLI
-	if len(os.Args) > 1 {
-		os.Exit(cli.Run(ctx, db, os.Args[1:]))
+	// os.Exit 会跳过 defer，必须显式关库 / os.Exit skips defers, close the db explicitly
+	if len(args) > 0 {
+		code := cli.Run(ctx, db, args)
+		_ = db.Close()
+		os.Exit(code)
 	}
 
 	mux := http.NewServeMux()

@@ -2,30 +2,31 @@
 package cli
 
 import (
-	"bufio"
 	"context"
 	"database/sql"
 	"fmt"
 	"os"
-	"strings"
-
-	"golang.org/x/term"
-
-	"github.com/code-revolution-org/openleaf/internal/repo"
-	"github.com/code-revolution-org/openleaf/internal/service"
 )
 
 // Run dispatches CLI subcommands. Returns the process exit code.
-// Run 分发 CLI 子命令，返回进程退出码。
+// Args are assumed to be validated by ValidArgs beforehand.
+// Run 分发 CLI 子命令，返回进程退出码；args 须经 ValidArgs 预先校验。
 func Run(ctx context.Context, db *sql.DB, args []string) int {
-	// 目前只有 admin create 一个子命令 / only one subcommand for now
-	if len(args) >= 2 && args[0] == "admin" && args[1] == "create" {
-		return runAdminCreate(ctx, db)
+	switch args[0] {
+	case "admin":
+		switch args[1] {
+		case "create":
+			return runAdminCreate(ctx, db)
+		case "passwd":
+			return runAdminPasswd(ctx, db, args[2])
+		}
+
+	case "user":
+		return runUserCreate(ctx, db)
 	}
 
-	fmt.Fprintln(os.Stderr, `Usage:
-  openleaf                start the web server
-  openleaf admin create   create the admin account (interactive)`)
+	// ValidArgs 已保证不会走到这里，防御性兜底 / unreachable via ValidArgs, defensive fallback
+	fmt.Fprintln(os.Stderr, usage)
 	return 2
 }
 
@@ -40,112 +41,73 @@ func runAdminCreate(ctx context.Context, db *sql.DB) int {
 	return 0
 }
 
-// createAdmin prompts for username/password and inserts the admin.
-// createAdmin 询问用户名和密码，校验后写入数据库。
-func createAdmin(ctx context.Context, db *sql.DB) error {
-	// 唯一站长：已存在则拒绝 / the only admin: refuse if one already exists
-	exists, err := repo.HasAdmin(ctx, db)
-	if err != nil {
-		return err
+// runUserCreate runs the interactive user creation flow.
+// runUserCreate 执行交互式创建普通用户的流程。
+func runUserCreate(ctx context.Context, db *sql.DB) int {
+	if err := createUser(ctx, db); err != nil {
+		// 创建用户失败 / failed to create the user
+		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+		return 1
 	}
-	if exists {
-		return repo.ErrAdminExists
-	}
-
-	r := bufio.NewReader(os.Stdin)
-
-	username, err := promptUsername(r)
-	if err != nil {
-		return err
-	}
-
-	password, err := promptPassword(r)
-	if err != nil {
-		return err
-	}
-
-	passwordHash, err := service.HashPassword(password)
-	if err != nil {
-		return err
-	}
-
-	user := &repo.User{
-		Username:     username,
-		Nickname:     username, // 昵称默认与用户名相同 / nickname defaults to username
-		PasswordHash: passwordHash,
-		Role:         "admin",
-	}
-	if err := repo.CreateUser(ctx, db, user); err != nil {
-		return err
-	}
-
-	fmt.Printf("Admin %q created.\n", username)
-	return nil
+	return 0
 }
 
-// promptUsername asks for the username until validation passes.
-// promptUsername 循环询问用户名，直到校验通过。
-func promptUsername(r *bufio.Reader) (string, error) {
-	for {
-		fmt.Print("Username: ")
-		line, err := r.ReadString('\n')
-		if err != nil {
-			return "", err
-		}
+// ValidArgs reports whether the command line is syntactically valid.
+// ValidArgs 在不开库的前提下校验命令行语法。
+func ValidArgs(args []string) bool {
+	if len(args) == 0 {
+		// 无参数启动 web 服务 / no args: start the web server
+		return true
+	}
 
-		username := service.NormalizeUsername(line)
-		if err := service.ValidateUsername(username); err != nil {
-			// 校验失败提示后重新输入 / re-prompt after a failed validation
-			fmt.Fprintf(os.Stderr, "Invalid username: %v\n", err)
-			continue
+	switch args[0] {
+	case "help", "-h", "--help":
+		return true
+	case "admin":
+		// create 无额外参数；passwd 必须带用户名 / create takes none; passwd needs a username
+		if len(args) < 2 {
+			return false
 		}
-		return username, nil
+		switch args[1] {
+		case "create":
+			return true
+		case "passwd":
+			return len(args) >= 3
+		}
+		return false
+	case "user":
+		return len(args) >= 2 && args[1] == "create"
+	default:
+		return false
 	}
 }
 
-// promptPassword asks for the password twice until validation passes.
-// promptPassword 两次询问密码（不回显），直到校验通过。
-func promptPassword(r *bufio.Reader) (string, error) {
-	for {
-		fmt.Print("Password: ")
-		p1, err := readPassword(r)
-		if err != nil {
-			return "", err
-		}
-
-		fmt.Print("Confirm password: ")
-		p2, err := readPassword(r)
-		if err != nil {
-			return "", err
-		}
-
-		if p1 != p2 {
-			// 两次输入不一致 / passwords do not match
-			fmt.Fprintln(os.Stderr, "Passwords do not match.")
-			continue
-		}
-		if err := service.ValidatePassword(p1); err != nil {
-			fmt.Fprintf(os.Stderr, "Invalid password: %v\n", err)
-			continue
-		}
-		fmt.Println()
-		return p1, nil
+// PrintUsageError writes the usage error for invalid args to stderr.
+// PrintUsageError 把无效命令行的错误提示输出到 stderr。
+func PrintUsageError(args []string) {
+	if len(args) == 0 {
+		return
 	}
-}
 
-// readPassword reads a line without echo (falls back to plain read if stdin is not a terminal).
-// readPassword 读取一行输入且不回显（stdin 不是终端时退化为普通读取）。
-func readPassword(r *bufio.Reader) (string, error) {
-	fd := int(os.Stdin.Fd())
-	if !term.IsTerminal(fd) {
-		// 非终端环境（如管道），普通读取 / non-tty (e.g. pipe), plain read
-		line, err := r.ReadString('\n')
-		return strings.TrimRight(line, "\r\n"), err
+	switch args[0] {
+	case "help", "-h", "--help":
+		return
+	case "admin":
+		// passwd 缺少用户名参数 / passwd missing the username argument
+		if len(args) >= 2 && args[1] == "passwd" {
+			fmt.Fprintln(os.Stderr, `Error: "passwd" requires a username argument
+
+Usage: openleaf admin passwd <username>`)
+			return
+		}
 	}
-	b, err := term.ReadPassword(fd)
-	fmt.Println() // 回显被关闭，手动换行 / echo is off, print newline manually
-	if err != nil {
-		return "", err
+
+	// admin/user 存在但子命令缺失或写错 / known command word but missing/invalid subcommand
+	if args[0] == "admin" || args[0] == "user" {
+		fmt.Fprintf(os.Stderr, "Error: %q requires a subcommand\n\n", args[0])
+	} else {
+		// 未知命令 / unknown command
+		fmt.Fprintf(os.Stderr, "Unknown command %q\n\n", args[0])
 	}
-	return strings.TrimRight(string(b), "\r\n"), nil
+	fmt.Fprintln(os.Stderr, usage)
 }
