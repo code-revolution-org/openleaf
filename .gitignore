@@ -1,17 +1,17 @@
-# If you prefer the allow list template instead of the deny list, see community template:
+# 如果想用允许清单代替拒绝清单，见社区模板 / allow-list template instead of deny-list
 # https://github.com/github/gitignore/blob/main/community/Golang/Go.AllowList.gitignore
 #
-# Binaries for programs and plugins
+# 可执行文件与库 / binaries and libraries
 *.exe
 *.exe~
 *.dll
 *.so
 *.dylib
 
-# Test binary, built with `go test -c`
+# 测试二进制 / test binary built with `go test -c`
 *.test
 
-# Code coverage profiles and other test artifacts
+# 测试覆盖率文件 / coverage profiles
 *.out
 coverage.html
 coverage.txt
@@ -19,16 +19,49 @@ coverage.xml
 *.coverprofile
 profile.cov
 
-# Dependency directories (remove the comment below to include it)
+# 依赖目录（取消注释以启用）/ dependency dirs (uncomment to enable)
 # vendor/
 
-# Go workspace file
+# Go 工作区文件 / Go workspace files
 go.work
 go.work.sum
 
-# env file
-.env
+# 构建输出 / build output
+/openleaf
+/bin/
+/tmp/
 
-# Editor/IDE
+# 日志 / logs
+*.log
+logs/
+
+# 覆盖率目录 / coverage dir
+coverage/
+
+# 前端 / Node
+node_modules/
+dist/
+dist-ssr/
+*.tsbuildinfo
+.eslintcache
+
+# 环境变量文件 / env files
+.env*
+!.env.example
+
+# 操作系统文件 / OS files
+.DS_Store
+Thumbs.db
+
+# 运行时数据（SQLite 数据库）/ runtime data (SQLite db)
+/data/
+
+# 编辑器/IDE
 # .idea/
 # .vscode/
+
+# 本地技能库 / local skills repos
+skills/
+
+# 项目规范文件，仅本地使用 / local-only conventions
+CONVENTIONS.md
