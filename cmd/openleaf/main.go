@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/code-revolution-org/openleaf/internal/cli"
+	"github.com/code-revolution-org/openleaf/internal/httpserver"
 	"github.com/code-revolution-org/openleaf/internal/repo"
 )
 
@@ -42,15 +43,9 @@ func main() {
 		os.Exit(code)
 	}
 
-	mux := http.NewServeMux()
-	mux.HandleFunc("GET /", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-		_, _ = w.Write([]byte("openleaf\n"))
-	})
-
 	srv := &http.Server{
 		Addr:              ":8080",
-		Handler:           mux,
+		Handler:           httpserver.NewRouter(),
 		ReadHeaderTimeout: 5 * time.Second,  // 防慢速攻击 / slowloris protection
 		ReadTimeout:       10 * time.Second, // 读请求超时 / max time to read request
 		WriteTimeout:      30 * time.Second, // 写响应超时 / max time to write response

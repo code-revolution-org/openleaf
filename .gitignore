@@ -64,4 +64,7 @@ Thumbs.db
 skills/
 
 # 项目规范文件，仅本地使用 / local-only conventions
-CONVENTIONS.md
+AGENTS.md
+
+# 本地问题记录，仅本地使用 / local-only issue notes
+bug.md
